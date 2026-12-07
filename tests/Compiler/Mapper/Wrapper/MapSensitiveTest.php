@@ -2,7 +2,10 @@
 
 namespace ShipMonk\InputMapperTests\Compiler\Mapper\Wrapper;
 
+use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
+use ShipMonk\InputMapper\Compiler\Mapper\Input\DefaultValueInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ListInputMapperCompiler;
+use ShipMonk\InputMapper\Compiler\Mapper\Input\OptionalInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\SensitiveInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\StringInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ValidatedInputMapperCompiler;
@@ -65,6 +68,21 @@ class MapSensitiveTest extends MapperCompilerTestCase
             MappingFailedException::class,
             'Failed to map data at path /1: Expected string, got int (redacted)',
             static fn () => $mapper->map(['hunter2', 12_345]),
+        );
+    }
+
+    public function testUndefinedAwareInnerMapperIsRefused(): void
+    {
+        self::assertException(
+            CannotCreateMapperCompilerException::class,
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+            static fn () => new SensitiveInputMapperCompiler(new OptionalInputMapperCompiler(new StringInputMapperCompiler())),
+        );
+
+        self::assertException(
+            CannotCreateMapperCompilerException::class,
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\DefaultValueInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+            static fn () => new SensitiveInputMapperCompiler(new DefaultValueInputMapperCompiler(new StringInputMapperCompiler(), '')),
         );
     }
 

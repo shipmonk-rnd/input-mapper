@@ -203,7 +203,7 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
                         default => throw CannotCreateMapperCompilerException::fromType($type),
                     },
                     SensitiveParameterValue::class => match (count($type->genericTypes)) {
-                        1 => $this->createSensitiveParameterValueMapperCompilerProvider($type, $options),
+                        1 => new MapSensitiveParameterValue($this->createInner($type->genericTypes[0], $options)),
                         default => throw CannotCreateMapperCompilerException::fromType($type),
                     },
                     default => $this->createFromGenericType($type, $options),
@@ -261,23 +261,6 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
     {
         $options[self::DELEGATE_OBJECT_MAPPING] ??= true;
         return $this->create($type, $options);
-    }
-
-    /**
-     * @param array<string, mixed> $options
-     */
-    protected function createSensitiveParameterValueMapperCompilerProvider(
-        GenericTypeNode $type,
-        array $options,
-    ): MapperCompilerProvider
-    {
-        $innerProvider = $this->createInner($type->genericTypes[0], $options);
-
-        if ($innerProvider->getInputMapperCompiler() instanceof UndefinedAwareMapperCompiler) {
-            throw CannotCreateMapperCompilerException::fromType($type, 'the inner type cannot be optional, use Optional<SensitiveParameterValue<T>> instead');
-        }
-
-        return new MapSensitiveParameterValue($innerProvider);
     }
 
     /**

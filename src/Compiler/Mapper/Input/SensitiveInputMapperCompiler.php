@@ -6,7 +6,9 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt\Expression;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use ShipMonk\InputMapper\Compiler\CompiledExpr;
+use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
 use ShipMonk\InputMapper\Compiler\Mapper\MapperCompiler;
+use ShipMonk\InputMapper\Compiler\Mapper\UndefinedAwareMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Php\PhpCodeBuilder;
 use ShipMonk\InputMapper\Runtime\Exception\MappingFailedException;
 
@@ -21,6 +23,9 @@ class SensitiveInputMapperCompiler implements MapperCompiler
         public readonly MapperCompiler $mapperCompiler,
     )
     {
+        if ($mapperCompiler instanceof UndefinedAwareMapperCompiler) {
+            throw CannotCreateMapperCompilerException::withUndefinedAwareInnerMapper(self::class, $mapperCompiler);
+        }
     }
 
     public function compile(

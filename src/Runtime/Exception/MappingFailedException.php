@@ -52,6 +52,10 @@ class MappingFailedException extends RuntimeException
         ?Throwable $previous = null,
     )
     {
+        if (self::$sensitiveScopeDepth > 0) {
+            $previous = null; // the message of the previous exception can contain the sensitive value (e.g. a parser error)
+        }
+
         $jsonPointer = self::toJsonPointer($path);
         parent::__construct("Failed to map data at path {$jsonPointer}: {$reason}", $previous);
     }
@@ -66,7 +70,8 @@ class MappingFailedException extends RuntimeException
 
     /**
      * Starts a part of the mapping where the input is sensitive (e.g. a password).
-     * Until the matching leaveSensitiveScope() call, the exceptions describe only the type of the value, never the value itself.
+     * Until the matching leaveSensitiveScope() call, the exceptions describe only the type of the value, never the value itself,
+     * and they do not keep the previous exception.
      * This is a counter, so the scopes can be nested.
      *
      * Generated mappers call this method, you do not need to call it.

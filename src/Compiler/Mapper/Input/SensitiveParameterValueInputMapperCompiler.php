@@ -8,7 +8,9 @@ use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use SensitiveParameterValue;
 use ShipMonk\InputMapper\Compiler\CompiledExpr;
+use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
 use ShipMonk\InputMapper\Compiler\Mapper\MapperCompiler;
+use ShipMonk\InputMapper\Compiler\Mapper\UndefinedAwareMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Php\PhpCodeBuilder;
 
 /**
@@ -21,6 +23,9 @@ class SensitiveParameterValueInputMapperCompiler implements MapperCompiler
         public readonly MapperCompiler $mapperCompiler,
     )
     {
+        if ($mapperCompiler instanceof UndefinedAwareMapperCompiler) {
+            throw CannotCreateMapperCompilerException::withUndefinedAwareInnerMapper(self::class, $mapperCompiler);
+        }
     }
 
     public function compile(

@@ -63,7 +63,6 @@ use ShipMonk\InputMapper\Compiler\Validator\Int\AssertPositiveInt;
 use ShipMonk\InputMapper\Compiler\Validator\String\AssertStringLength;
 use ShipMonk\InputMapper\Compiler\Validator\String\AssertStringNonEmpty;
 use ShipMonk\InputMapper\Compiler\Validator\String\AssertUrl;
-use ShipMonk\InputMapper\Runtime\Optional;
 use ShipMonk\InputMapperTests\Compiler\Mapper\Object\Data\HierarchicalChildOneInput;
 use ShipMonk\InputMapperTests\Compiler\Mapper\Object\Data\HierarchicalChildTwoInput;
 use ShipMonk\InputMapperTests\Compiler\Mapper\Object\Data\HierarchicalParentInput;
@@ -88,11 +87,14 @@ use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithDate;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithIncompatibleDefaultValue;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithIncompatibleMapperCompiler;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithIncompatibleValidator;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithMapSensitiveOfOptional;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithMapSensitiveParameterValueOfOptional;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithoutConstructor;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithPrivateConstructor;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithRenamedSourceKey;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSensitiveParameter;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSensitiveParameterValue;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSensitiveParameterValueOfOptional;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSourceKeyCollidingWithPlainProperty;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithTransformerCollidingKeys;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\IntRangeLimit;
@@ -806,10 +808,22 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
             'Cannot create mapper for type ShipMonk\\InputMapperTests\\Compiler\\MapperFactory\\Data\\EnumFilterInput<int>, because type int is not a subtype of BackedEnum',
         ];
 
-        yield 'SensitiveParameterValue<Optional<string>>' => [
-            'SensitiveParameterValue<' . Optional::class . '<string>>',
+        yield 'InputWithSensitiveParameterValueOfOptional' => [
+            InputWithSensitiveParameterValueOfOptional::class,
             [],
-            'Cannot create mapper for type SensitiveParameterValue<ShipMonk\\InputMapper\\Runtime\\Optional<string>>, because the inner type cannot be optional, use Optional<SensitiveParameterValue<T>> instead',
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveParameterValueInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+        ];
+
+        yield 'InputWithMapSensitiveOfOptional' => [
+            InputWithMapSensitiveOfOptional::class,
+            [],
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+        ];
+
+        yield 'InputWithMapSensitiveParameterValueOfOptional' => [
+            InputWithMapSensitiveParameterValueOfOptional::class,
+            [],
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveParameterValueInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
         ];
 
         yield 'SensitiveParameterValue<string, int>' => [

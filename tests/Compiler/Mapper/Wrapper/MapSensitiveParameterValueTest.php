@@ -4,6 +4,8 @@ namespace ShipMonk\InputMapperTests\Compiler\Mapper\Wrapper;
 
 use PHPUnit\Framework\Attributes\RequiresPhp;
 use SensitiveParameterValue;
+use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
+use ShipMonk\InputMapper\Compiler\Mapper\Input\OptionalInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\SensitiveParameterValueInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\StringInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ValidatedInputMapperCompiler;
@@ -37,6 +39,15 @@ class MapSensitiveParameterValueTest extends MapperCompilerTestCase
             MappingFailedException::class,
             'Failed to map data at path /: Expected non-empty string, got string (redacted)',
             static fn () => $mapper->map(' '),
+        );
+    }
+
+    public function testUndefinedAwareInnerMapperIsRefused(): void
+    {
+        self::assertException(
+            CannotCreateMapperCompilerException::class,
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveParameterValueInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+            static fn () => new SensitiveParameterValueInputMapperCompiler(new OptionalInputMapperCompiler(new StringInputMapperCompiler())),
         );
     }
 

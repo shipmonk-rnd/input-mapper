@@ -74,4 +74,18 @@ class CannotCreateMapperCompilerException extends LogicException
         return new self("Cannot create mapper with validator {$validatorCompilerClass}, because {$reason}", 0, $previous);
     }
 
+    /**
+     * @param class-string<MapperCompiler> $mapperCompilerClass
+     */
+    public static function withUndefinedAwareInnerMapper(
+        string $mapperCompilerClass,
+        UndefinedAwareMapperCompiler $innerMapperCompiler,
+        ?Throwable $previous = null,
+    ): self
+    {
+        $innerMapperCompilerClass = $innerMapperCompiler::class;
+        $reason = 'it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)';
+        return new self("Cannot use mapper {$innerMapperCompilerClass} inside {$mapperCompilerClass}, because {$reason}", 0, $previous);
+    }
+
 }

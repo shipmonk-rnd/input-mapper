@@ -4,6 +4,7 @@ namespace ShipMonk\InputMapperTests\Runtime\Exception;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Exception;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
@@ -223,6 +224,26 @@ class MappingFailedExceptionTest extends InputMapperTestCase
             'Failed to map data at path /password: Expected string, got 123',
             MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
         );
+    }
+
+    public function testSensitiveScopeDropsPreviousException(): void
+    {
+        $previous = new Exception('Failed to parse time string (hunter2)');
+        $notSensitive = MappingFailedException::incorrectValue(' ', ['date'], 'date', $previous);
+
+        MappingFailedException::enterSensitiveScope();
+
+        try {
+            $sensitive = MappingFailedException::incorrectValue(' ', ['date'], 'date', $previous);
+        } finally {
+            MappingFailedException::leaveSensitiveScope();
+        }
+
+        self::assertSame($previous, $notSensitive->getPrevious());
+        self::assertStringContainsString('hunter2', (string) $notSensitive);
+
+        self::assertNull($sensitive->getPrevious());
+        self::assertStringNotContainsString('hunter2', (string) $sensitive);
     }
 
     public function testLeaveSensitiveScopeWithoutEnter(): void
