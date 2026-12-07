@@ -3,6 +3,8 @@
 namespace ShipMonk\InputMapper\Runtime\Exception;
 
 use DateTimeInterface;
+use LogicException;
+use SensitiveParameter;
 use Throwable;
 use function array_is_list;
 use function array_map;
@@ -35,6 +37,13 @@ class MappingFailedException extends RuntimeException
     private const MAX_STRING_LENGTH = 40;
 
     /**
+     * Global counter of the active sensitive scopes, see enterSensitiveScope().
+     * When a fiber suspends inside a sensitive scope, the errors of other fibers are redacted too.
+     * Thus the counter can redact too much, but never too little.
+     */
+    private static int $sensitiveScopeDepth = 0;
+
+    /**
      * @param list<string|int> $path
      */
     private function __construct(
@@ -56,16 +65,43 @@ class MappingFailedException extends RuntimeException
     }
 
     /**
+     * Starts a part of the mapping where the input is sensitive (e.g. a password).
+     * Until the matching leaveSensitiveScope() call, the exceptions describe only the type of the value, never the value itself.
+     * This is a counter, so the scopes can be nested.
+     *
+     * Generated mappers call this method, you do not need to call it.
+     */
+    public static function enterSensitiveScope(): void
+    {
+        self::$sensitiveScopeDepth++;
+    }
+
+    /**
+     * Ends the part of the mapping started by enterSensitiveScope().
+     *
+     * Generated mappers call this method, you do not need to call it.
+     */
+    public static function leaveSensitiveScope(): void
+    {
+        if (self::$sensitiveScopeDepth === 0) {
+            throw new LogicException('Cannot leave the sensitive scope, because no sensitive scope is active.');
+        }
+
+        self::$sensitiveScopeDepth--;
+    }
+
+    /**
      * @param list<string|int> $path
      */
     public static function incorrectType(
+        #[SensitiveParameter]
         mixed $data,
         array $path,
         string $expectedType,
         ?Throwable $previous = null,
     ): self
     {
-        $describedValue = self::describeValue($data);
+        $describedValue = self::describeDataValue($data);
         $reason = "Expected {$expectedType}, got {$describedValue}";
         return new self($path, $reason, $previous);
     }
@@ -74,13 +110,14 @@ class MappingFailedException extends RuntimeException
      * @param list<string|int> $path
      */
     public static function incorrectValue(
+        #[SensitiveParameter]
         mixed $data,
         array $path,
         string $expectedValueDescription,
         ?Throwable $previous = null,
     ): self
     {
-        $describedValue = self::describeValue($data);
+        $describedValue = self::describeDataValue($data);
         $reason = "Expected {$expectedValueDescription}, got {$describedValue}";
         return new self($path, $reason, $previous);
     }
@@ -89,13 +126,14 @@ class MappingFailedException extends RuntimeException
      * @param list<string|int> $path
      */
     public static function duplicateValue(
+        #[SensitiveParameter]
         mixed $data,
         array $path,
         string $expectedValueDescription,
         ?Throwable $previous = null,
     ): self
     {
-        $describedValue = self::describeValue($data);
+        $describedValue = self::describeDataValue($data);
         $reason = "Expected {$expectedValueDescription}, got {$describedValue} multiple times";
         return new self($path, $reason, $previous);
     }
@@ -145,6 +183,15 @@ class MappingFailedException extends RuntimeException
     private static function toJsonPointer(array $path): string
     {
         return '/' . implode('/', $path);
+    }
+
+    private static function describeDataValue(mixed $value): string
+    {
+        if (self::$sensitiveScopeDepth > 0 && $value !== null) {
+            return get_debug_type($value) . ' (redacted)';
+        }
+
+        return self::describeValue($value);
     }
 
     private static function describeValue(mixed $value): string

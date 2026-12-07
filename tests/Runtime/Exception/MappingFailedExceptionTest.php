@@ -4,10 +4,14 @@ namespace ShipMonk\InputMapperTests\Runtime\Exception;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
+use SensitiveParameterValue;
 use ShipMonk\InputMapper\Runtime\Exception\MappingFailedException;
 use ShipMonk\InputMapperTests\InputMapperTestCase;
 use stdClass;
+use function ini_set;
 use function str_repeat;
 use const INF;
 use const NAN;
@@ -165,6 +169,84 @@ class MappingFailedExceptionTest extends InputMapperTestCase
             'Failed to map data at path /foo/bar: Expected int, got null',
             ['foo', 'bar'],
         ];
+    }
+
+    public function testSensitiveScope(): void
+    {
+        MappingFailedException::enterSensitiveScope();
+
+        try {
+            self::assertSame(
+                'Failed to map data at path /password: Expected string, got int (redacted)',
+                MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+            );
+
+            self::assertSame(
+                'Failed to map data at path /password: Expected non-empty string, got string (redacted)',
+                MappingFailedException::incorrectValue(' ', ['password'], 'non-empty string')->getMessage(),
+            );
+
+            self::assertSame(
+                'Failed to map data at path /codes/1: Expected unique items, got string (redacted) multiple times',
+                MappingFailedException::duplicateValue('hunter2', ['codes', 1], 'unique items')->getMessage(),
+            );
+
+            self::assertSame(
+                'Failed to map data at path /password: Expected string, got null',
+                MappingFailedException::incorrectType(null, ['password'], 'string')->getMessage(),
+            );
+
+            self::assertSame(
+                'Failed to map data at path /credentials: Missing required key "password"',
+                MappingFailedException::missingKey(['credentials'], 'password')->getMessage(),
+            );
+
+            self::assertSame(
+                'Failed to map data at path /credentials: Unrecognized key "pasword"',
+                MappingFailedException::extraKeys(['credentials'], ['pasword'])->getMessage(),
+            );
+
+            MappingFailedException::enterSensitiveScope();
+            MappingFailedException::leaveSensitiveScope();
+
+            self::assertSame(
+                'Failed to map data at path /password: Expected string, got int (redacted)',
+                MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+                'The outer scope must stay active after the nested scope ends',
+            );
+
+        } finally {
+            MappingFailedException::leaveSensitiveScope();
+        }
+
+        self::assertSame(
+            'Failed to map data at path /password: Expected string, got 123',
+            MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+        );
+    }
+
+    public function testLeaveSensitiveScopeWithoutEnter(): void
+    {
+        self::assertException(
+            LogicException::class,
+            'Cannot leave the sensitive scope, because no sensitive scope is active.',
+            static fn () => MappingFailedException::leaveSensitiveScope(),
+        );
+    }
+
+    #[RequiresPhp('>= 8.2')]
+    public function testValueIsHiddenInStackTrace(): void
+    {
+        $previousIgnoreArgs = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            $exception = MappingFailedException::incorrectType('hunter2', ['password'], 'int');
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previousIgnoreArgs);
+        }
+
+        self::assertSame('incorrectType', $exception->getTrace()[0]['function']);
+        self::assertInstanceOf(SensitiveParameterValue::class, $exception->getTrace()[0]['args'][0] ?? null);
     }
 
 }

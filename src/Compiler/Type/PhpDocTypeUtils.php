@@ -46,6 +46,7 @@ use ReflectionIntersectionType;
 use ReflectionNamedType;
 use ReflectionType;
 use ReflectionUnionType;
+use SensitiveParameterValue;
 use Traversable;
 use function array_flip;
 use function array_is_list;
@@ -954,6 +955,15 @@ class PhpDocTypeUtils
                 extends: [
                     'list' => [0],
                 ],
+                parameters: [
+                    new GenericTypeParameter(
+                        name: 'T',
+                        variance: GenericTypeVariance::Covariant,
+                    ),
+                ],
+            ),
+
+            SensitiveParameterValue::class => new GenericTypeDefinition(
                 parameters: [
                     new GenericTypeParameter(
                         name: 'T',

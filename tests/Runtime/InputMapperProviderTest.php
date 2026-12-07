@@ -4,6 +4,7 @@ namespace ShipMonk\InputMapperTests\Runtime;
 
 use Nette\Utils\FileSystem;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 use ShipMonk\InputMapper\Compiler\MapperFactory\DefaultMapperCompilerFactoryProvider;
 use ShipMonk\InputMapper\Compiler\Php\PhpCodeBuilder;
 use ShipMonk\InputMapper\Compiler\Php\PhpCodePrinter;
@@ -20,6 +21,8 @@ use ShipMonk\InputMapperTests\Runtime\Data\InterfaceImplementationInput;
 use ShipMonk\InputMapperTests\Runtime\Data\MkdirTestInput;
 use ShipMonk\InputMapperTests\Runtime\Data\Optional\OptionalNotNullInput;
 use ShipMonk\InputMapperTests\Runtime\Data\Optional\OptionalNullableInput;
+use ShipMonk\InputMapperTests\Runtime\Data\Sensitive\SensitiveLoginInput;
+use ShipMonk\InputMapperTests\Runtime\Data\Sensitive\SensitiveParameterValueLoginInput;
 use function getmypid;
 use function md5;
 use function mkdir;
@@ -112,6 +115,66 @@ class InputMapperProviderTest extends InputMapperTestCase
             static function () use ($mapper): void {
                 $mapper->map(['number' => -1]);
             },
+        );
+    }
+
+    public function testMapperForSensitiveParameter(): void
+    {
+        $mapperProvider = $this->createMapperProvider();
+        $mapper = $mapperProvider->getInputMapper(SensitiveLoginInput::class);
+
+        $input = $mapper->map(['login' => 'john', 'password' => 'hunter2', 'credentials' => ['apiKey' => 'secret-key']]);
+        self::assertSame('hunter2', $input->password);
+        self::assertSame('secret-key', $input->credentials->apiKey);
+
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /login: Expected string, got 123',
+            static fn () => $mapper->map(['login' => 123, 'password' => 'hunter2', 'credentials' => ['apiKey' => 'secret-key']]),
+        );
+
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /password: Expected non-empty string, got string (redacted)',
+            static fn () => $mapper->map(['login' => 'john', 'password' => ' ', 'credentials' => ['apiKey' => 'secret-key']]),
+        );
+
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /credentials: Expected array, got string (redacted)',
+            static fn () => $mapper->map(['login' => 'john', 'password' => 'hunter2', 'credentials' => 'secret-key']),
+        );
+
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /credentials/apiKey: Expected string, got int (redacted)',
+            static fn () => $mapper->map(['login' => 'john', 'password' => 'hunter2', 'credentials' => ['apiKey' => 12_345]]),
+        );
+    }
+
+    #[RequiresPhp('>= 8.2')]
+    public function testMapperForSensitiveParameterValue(): void
+    {
+        $mapperProvider = $this->createMapperProvider();
+        $mapper = $mapperProvider->getInputMapper(SensitiveParameterValueLoginInput::class);
+
+        $input = $mapper->map(['login' => 'john', 'password' => 'hunter2', 'otp' => '123456']);
+        self::assertSame('hunter2', $input->password->getValue());
+        self::assertSame('123456', $input->otp->get()->getValue());
+
+        $input = $mapper->map(['login' => 'john', 'password' => 'hunter2']);
+        self::assertFalse($input->otp->isDefined());
+
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /password: Expected non-empty string, got string (redacted)',
+            static fn () => $mapper->map(['login' => 'john', 'password' => ' ']),
+        );
+
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /otp: Expected string, got int (redacted)',
+            static fn () => $mapper->map(['login' => 'john', 'password' => 'hunter2', 'otp' => 123_456]),
         );
     }
 

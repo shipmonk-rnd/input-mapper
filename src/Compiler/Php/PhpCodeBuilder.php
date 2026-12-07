@@ -40,11 +40,13 @@ use PhpParser\Node\Stmt\Declare_;
 use PhpParser\Node\Stmt\Else_;
 use PhpParser\Node\Stmt\ElseIf_;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Finally_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Nop;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\Node\Stmt\TryCatch;
 use PhpParser\Node\Stmt\Use_;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeItemNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
@@ -401,6 +403,18 @@ class PhpCodeBuilder extends BuilderFactory
     public function throwExpr(Expr $expr): Throw_
     {
         return new Throw_($expr);
+    }
+
+    /**
+     * @param list<Stmt> $statements
+     * @param list<Stmt> $finallyStatements
+     */
+    public function tryFinally(
+        array $statements,
+        array $finallyStatements,
+    ): TryCatch
+    {
+        return new TryCatch($statements, [], new Finally_($finallyStatements));
     }
 
     public function assign(
