@@ -3,7 +3,6 @@
 namespace ShipMonk\InputMapper\Runtime\Exception;
 
 use DateTimeInterface;
-use LogicException;
 use SensitiveParameter;
 use Throwable;
 use function array_is_list;
@@ -37,7 +36,7 @@ class MappingFailedException extends RuntimeException
     private const MAX_STRING_LENGTH = 40;
 
     /**
-     * Global counter of the active sensitive scopes, see enterSensitiveScope().
+     * Global counter of the active sensitive scopes, see sensitiveScope().
      * When a fiber suspends inside a sensitive scope, the errors of other fibers are redacted too.
      * Thus the counter can redact too much, but never too little.
      */
@@ -69,30 +68,26 @@ class MappingFailedException extends RuntimeException
     }
 
     /**
-     * Starts a part of the mapping where the input is sensitive (e.g. a password).
-     * Until the matching leaveSensitiveScope() call, the exceptions describe only the type of the value, never the value itself,
-     * and they do not keep the previous exception.
-     * This is a counter, so the scopes can be nested.
+     * Runs the callback with sensitive input (e.g. a password).
+     * Exceptions created during the callback describe only the type of the value, never the value itself,
+     * and they do not keep the previous exception. The scopes can be nested.
      *
-     * Generated mappers call this method, you do not need to call it.
+     * @param callable(): T $callback
+     * @return T
+     *
+     * @template T
+     *
+     * @param-immediately-invoked-callable $callback
      */
-    public static function enterSensitiveScope(): void
+    public static function sensitiveScope(callable $callback): mixed
     {
         self::$sensitiveScopeDepth++;
-    }
 
-    /**
-     * Ends the part of the mapping started by enterSensitiveScope().
-     *
-     * Generated mappers call this method, you do not need to call it.
-     */
-    public static function leaveSensitiveScope(): void
-    {
-        if (self::$sensitiveScopeDepth === 0) {
-            throw new LogicException('Cannot leave the sensitive scope, because no sensitive scope is active.');
+        try {
+            return $callback();
+        } finally {
+            self::$sensitiveScopeDepth--;
         }
-
-        self::$sensitiveScopeDepth--;
     }
 
     /**

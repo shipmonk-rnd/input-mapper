@@ -2,9 +2,12 @@
 
 namespace ShipMonk\InputMapper\Compiler\Mapper\Input;
 
+use PhpParser\Node\Attribute;
+use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr;
-use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Name;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
+use SensitiveParameter;
 use ShipMonk\InputMapper\Compiler\CompiledExpr;
 use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
 use ShipMonk\InputMapper\Compiler\Mapper\MapperCompiler;
@@ -13,7 +16,7 @@ use ShipMonk\InputMapper\Compiler\Php\PhpCodeBuilder;
 use ShipMonk\InputMapper\Runtime\Exception\MappingFailedException;
 
 /**
- * Runs the inner mapper in the sensitive scope of {@see MappingFailedException},
+ * Runs the inner mapper in {@see MappingFailedException::sensitiveScope()},
  * so that the mapping errors describe only the type of the value, never the value itself.
  */
 class SensitiveInputMapperCompiler implements MapperCompiler
@@ -34,19 +37,15 @@ class SensitiveInputMapperCompiler implements MapperCompiler
         PhpCodeBuilder $builder,
     ): CompiledExpr
     {
-        $exceptionClassName = $builder->importClass(MappingFailedException::class);
-        $mapper = $this->mapperCompiler->compile($value, $path, $builder);
-        $mapped = $builder->var($builder->uniqVariableName('mapped'));
+        $methodName = $builder->uniqMethodName('mapSensitive');
+        $method = $builder->mapperMethod($methodName, $this->mapperCompiler)->makePrivate()->getNode();
+        $method->params[0]->attrGroups[] = new AttributeGroup([new Attribute(new Name($builder->importClass(SensitiveParameter::class)))]);
+        $builder->addMethod($method);
 
-        $statements = [
-            new Expression($builder->staticCall($exceptionClassName, 'enterSensitiveScope')),
-            $builder->tryFinally(
-                [...$mapper->statements, $builder->assign($mapped, $mapper->expr)],
-                [new Expression($builder->staticCall($exceptionClassName, 'leaveSensitiveScope'))],
-            ),
-        ];
+        $callback = $builder->arrowFunction($builder->methodCall($builder->var('this'), $methodName, [$value, $path]));
+        $mapped = $builder->staticCall($builder->importClass(MappingFailedException::class), 'sensitiveScope', [$callback]);
 
-        return new CompiledExpr($mapped, $statements);
+        return new CompiledExpr($mapped);
     }
 
     public function getInputType(): TypeNode

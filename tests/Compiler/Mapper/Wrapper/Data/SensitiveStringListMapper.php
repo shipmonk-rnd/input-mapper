@@ -2,6 +2,7 @@
 
 namespace ShipMonk\InputMapperTests\Compiler\Mapper\Wrapper\Data;
 
+use SensitiveParameter;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\SensitiveInputMapperCompiler;
 use ShipMonk\InputMapper\Runtime\Exception\MappingFailedException;
 use ShipMonk\InputMapper\Runtime\Mapper;
@@ -28,26 +29,34 @@ class SensitiveStringListMapper implements Mapper
      */
     public function map(mixed $data, array $path = []): array
     {
-        MappingFailedException::enterSensitiveScope();
-        try {
-            if (!is_array($data) || !array_is_list($data)) {
-                throw MappingFailedException::incorrectType($data, $path, 'list');
-            }
+        return MappingFailedException::sensitiveScope(fn() => $this->mapSensitive($data, $path));
+    }
 
-            $mapped = [];
-
-            foreach ($data as $index => $item) {
-                if (!is_string($item)) {
-                    throw MappingFailedException::incorrectType($item, [...$path, $index], 'string');
-                }
-
-                $mapped[] = $item;
-            }
-
-            $mapped2 = $mapped;
-        } finally {
-            MappingFailedException::leaveSensitiveScope();
+    /**
+     * @param  list<string|int> $path
+     * @return list<string>
+     * @throws MappingFailedException
+     */
+    private function mapSensitive(
+        #[SensitiveParameter]
+        mixed $data,
+        array $path = []
+    ): array
+    {
+        if (!is_array($data) || !array_is_list($data)) {
+            throw MappingFailedException::incorrectType($data, $path, 'list');
         }
-        return $mapped2;
+
+        $mapped = [];
+
+        foreach ($data as $index => $item) {
+            if (!is_string($item)) {
+                throw MappingFailedException::incorrectType($item, [...$path, $index], 'string');
+            }
+
+            $mapped[] = $item;
+        }
+
+        return $mapped;
     }
 }

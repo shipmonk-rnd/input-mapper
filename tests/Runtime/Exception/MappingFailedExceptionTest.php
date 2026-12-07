@@ -5,7 +5,6 @@ namespace ShipMonk\InputMapperTests\Runtime\Exception;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
-use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 use SensitiveParameterValue;
@@ -174,51 +173,49 @@ class MappingFailedExceptionTest extends InputMapperTestCase
 
     public function testSensitiveScope(): void
     {
-        MappingFailedException::enterSensitiveScope();
+        $messages = MappingFailedException::sensitiveScope(static fn (): array => [
+            MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+            MappingFailedException::incorrectValue(' ', ['password'], 'non-empty string')->getMessage(),
+            MappingFailedException::duplicateValue('hunter2', ['codes', 1], 'unique items')->getMessage(),
+            MappingFailedException::incorrectType(null, ['password'], 'string')->getMessage(),
+            MappingFailedException::missingKey(['credentials'], 'password')->getMessage(),
+            MappingFailedException::extraKeys(['credentials'], ['pasword'])->getMessage(),
+        ]);
 
-        try {
-            self::assertSame(
-                'Failed to map data at path /password: Expected string, got int (redacted)',
-                MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
-            );
+        self::assertSame([
+            'Failed to map data at path /password: Expected string, got int (redacted)',
+            'Failed to map data at path /password: Expected non-empty string, got string (redacted)',
+            'Failed to map data at path /codes/1: Expected unique items, got string (redacted) multiple times',
+            'Failed to map data at path /password: Expected string, got null',
+            'Failed to map data at path /credentials: Missing required key "password"',
+            'Failed to map data at path /credentials: Unrecognized key "pasword"',
+        ], $messages);
 
-            self::assertSame(
-                'Failed to map data at path /password: Expected non-empty string, got string (redacted)',
-                MappingFailedException::incorrectValue(' ', ['password'], 'non-empty string')->getMessage(),
-            );
+        self::assertSame(
+            'Failed to map data at path /password: Expected string, got 123',
+            MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+        );
+    }
 
-            self::assertSame(
-                'Failed to map data at path /codes/1: Expected unique items, got string (redacted) multiple times',
-                MappingFailedException::duplicateValue('hunter2', ['codes', 1], 'unique items')->getMessage(),
-            );
+    public function testNestedSensitiveScope(): void
+    {
+        $message = MappingFailedException::sensitiveScope(static function (): string {
+            MappingFailedException::sensitiveScope(static fn () => null);
+            return MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage();
+        });
 
-            self::assertSame(
-                'Failed to map data at path /password: Expected string, got null',
-                MappingFailedException::incorrectType(null, ['password'], 'string')->getMessage(),
-            );
+        self::assertSame('Failed to map data at path /password: Expected string, got int (redacted)', $message, 'The outer scope must stay active after the nested scope ends');
+    }
 
-            self::assertSame(
-                'Failed to map data at path /credentials: Missing required key "password"',
-                MappingFailedException::missingKey(['credentials'], 'password')->getMessage(),
-            );
-
-            self::assertSame(
-                'Failed to map data at path /credentials: Unrecognized key "pasword"',
-                MappingFailedException::extraKeys(['credentials'], ['pasword'])->getMessage(),
-            );
-
-            MappingFailedException::enterSensitiveScope();
-            MappingFailedException::leaveSensitiveScope();
-
-            self::assertSame(
-                'Failed to map data at path /password: Expected string, got int (redacted)',
-                MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
-                'The outer scope must stay active after the nested scope ends',
-            );
-
-        } finally {
-            MappingFailedException::leaveSensitiveScope();
-        }
+    public function testSensitiveScopeEndsWhenCallbackThrows(): void
+    {
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /password: Expected string, got int (redacted)',
+            static fn () => MappingFailedException::sensitiveScope(static function (): never {
+                throw MappingFailedException::incorrectType(123, ['password'], 'string');
+            }),
+        );
 
         self::assertSame(
             'Failed to map data at path /password: Expected string, got 123',
@@ -230,29 +227,13 @@ class MappingFailedExceptionTest extends InputMapperTestCase
     {
         $previous = new Exception('Failed to parse time string (hunter2)');
         $notSensitive = MappingFailedException::incorrectValue(' ', ['date'], 'date', $previous);
-
-        MappingFailedException::enterSensitiveScope();
-
-        try {
-            $sensitive = MappingFailedException::incorrectValue(' ', ['date'], 'date', $previous);
-        } finally {
-            MappingFailedException::leaveSensitiveScope();
-        }
+        $sensitive = MappingFailedException::sensitiveScope(static fn () => MappingFailedException::incorrectValue(' ', ['date'], 'date', $previous));
 
         self::assertSame($previous, $notSensitive->getPrevious());
         self::assertStringContainsString('hunter2', (string) $notSensitive);
 
         self::assertNull($sensitive->getPrevious());
         self::assertStringNotContainsString('hunter2', (string) $sensitive);
-    }
-
-    public function testLeaveSensitiveScopeWithoutEnter(): void
-    {
-        self::assertException(
-            LogicException::class,
-            'Cannot leave the sensitive scope, because no sensitive scope is active.',
-            static fn () => MappingFailedException::leaveSensitiveScope(),
-        );
     }
 
     #[RequiresPhp('>= 8.2')]

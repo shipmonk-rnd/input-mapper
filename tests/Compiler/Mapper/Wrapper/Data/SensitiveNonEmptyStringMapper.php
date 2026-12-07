@@ -2,6 +2,7 @@
 
 namespace ShipMonk\InputMapperTests\Compiler\Mapper\Wrapper\Data;
 
+use SensitiveParameter;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\SensitiveInputMapperCompiler;
 use ShipMonk\InputMapper\Runtime\Exception\MappingFailedException;
 use ShipMonk\InputMapper\Runtime\Mapper;
@@ -27,20 +28,28 @@ class SensitiveNonEmptyStringMapper implements Mapper
      */
     public function map(mixed $data, array $path = []): string
     {
-        MappingFailedException::enterSensitiveScope();
-        try {
-            if (!is_string($data)) {
-                throw MappingFailedException::incorrectType($data, $path, 'string');
-            }
+        return MappingFailedException::sensitiveScope(fn() => $this->mapSensitive($data, $path));
+    }
 
-            if ($data === '' || preg_match('#\S#', $data) !== 1) {
-                throw MappingFailedException::incorrectValue($data, $path, 'non-empty string');
-            }
-
-            $mapped = $data;
-        } finally {
-            MappingFailedException::leaveSensitiveScope();
+    /**
+     * @param  list<string|int> $path
+     * @return non-empty-string
+     * @throws MappingFailedException
+     */
+    private function mapSensitive(
+        #[SensitiveParameter]
+        mixed $data,
+        array $path = []
+    ): string
+    {
+        if (!is_string($data)) {
+            throw MappingFailedException::incorrectType($data, $path, 'string');
         }
-        return $mapped;
+
+        if ($data === '' || preg_match('#\S#', $data) !== 1) {
+            throw MappingFailedException::incorrectValue($data, $path, 'non-empty string');
+        }
+
+        return $data;
     }
 }
