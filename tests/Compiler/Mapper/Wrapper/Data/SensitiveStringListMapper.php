@@ -2,7 +2,6 @@
 
 namespace ShipMonk\InputMapperTests\Compiler\Mapper\Wrapper\Data;
 
-use SensitiveParameter;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\SensitiveInputMapperCompiler;
 use ShipMonk\InputMapper\Runtime\Exception\MappingFailedException;
 use ShipMonk\InputMapper\Runtime\Mapper;
@@ -37,11 +36,7 @@ class SensitiveStringListMapper implements Mapper
      * @return list<string>
      * @throws MappingFailedException
      */
-    private function mapSensitive(
-        #[SensitiveParameter]
-        mixed $data,
-        array $path = []
-    ): array
+    private function mapSensitive(mixed $data, array $path = []): array
     {
         if (!is_array($data) || !array_is_list($data)) {
             throw MappingFailedException::incorrectType($data, $path, 'list');

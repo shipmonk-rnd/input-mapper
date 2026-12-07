@@ -2,12 +2,8 @@
 
 namespace ShipMonk\InputMapper\Compiler\Mapper\Input;
 
-use PhpParser\Node\Attribute;
-use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr;
-use PhpParser\Node\Name;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
-use SensitiveParameter;
 use ShipMonk\InputMapper\Compiler\CompiledExpr;
 use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
 use ShipMonk\InputMapper\Compiler\Mapper\MapperCompiler;
@@ -39,7 +35,6 @@ class SensitiveInputMapperCompiler implements MapperCompiler
     {
         $methodName = $builder->uniqMethodName('mapSensitive');
         $method = $builder->mapperMethod($methodName, $this->mapperCompiler)->makePrivate()->getNode();
-        $method->params[0]->attrGroups[] = new AttributeGroup([new Attribute(new Name($builder->importClass(SensitiveParameter::class)))]);
         $builder->addMethod($method);
 
         $callback = $builder->arrowFunction($builder->methodCall($builder->var('this'), $methodName, [$value, $path]));
