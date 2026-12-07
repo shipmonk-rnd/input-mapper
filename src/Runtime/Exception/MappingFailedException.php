@@ -3,6 +3,7 @@
 namespace ShipMonk\InputMapper\Runtime\Exception;
 
 use DateTimeInterface;
+use SensitiveParameter;
 use Throwable;
 use function array_is_list;
 use function array_map;
@@ -35,6 +36,13 @@ class MappingFailedException extends RuntimeException
     private const MAX_STRING_LENGTH = 40;
 
     /**
+     * Global counter of the active sensitive scopes, see sensitiveScope().
+     * When a fiber suspends inside a sensitive scope, the errors of other fibers are redacted too.
+     * Thus the counter can redact too much, but never too little.
+     */
+    private static int $sensitiveScopeDepth = 0;
+
+    /**
      * @param list<string|int> $path
      */
     private function __construct(
@@ -43,6 +51,10 @@ class MappingFailedException extends RuntimeException
         ?Throwable $previous = null,
     )
     {
+        if (self::$sensitiveScopeDepth > 0) {
+            $previous = null; // the message of the previous exception can contain the sensitive value (e.g. a parser error)
+        }
+
         $jsonPointer = self::toJsonPointer($path);
         parent::__construct("Failed to map data at path {$jsonPointer}: {$reason}", $previous);
     }
@@ -56,16 +68,40 @@ class MappingFailedException extends RuntimeException
     }
 
     /**
+     * Runs the callback with sensitive input (e.g. a password).
+     * Exceptions created during the callback describe only the type of the value, never the value itself,
+     * and they do not keep the previous exception. The scopes can be nested.
+     *
+     * @param callable(): T $callback
+     * @return T
+     *
+     * @template T
+     *
+     * @param-immediately-invoked-callable $callback
+     */
+    public static function sensitiveScope(callable $callback): mixed
+    {
+        self::$sensitiveScopeDepth++;
+
+        try {
+            return $callback();
+        } finally {
+            self::$sensitiveScopeDepth--;
+        }
+    }
+
+    /**
      * @param list<string|int> $path
      */
     public static function incorrectType(
+        #[SensitiveParameter]
         mixed $data,
         array $path,
         string $expectedType,
         ?Throwable $previous = null,
     ): self
     {
-        $describedValue = self::describeValue($data);
+        $describedValue = self::describeDataValue($data);
         $reason = "Expected {$expectedType}, got {$describedValue}";
         return new self($path, $reason, $previous);
     }
@@ -74,13 +110,14 @@ class MappingFailedException extends RuntimeException
      * @param list<string|int> $path
      */
     public static function incorrectValue(
+        #[SensitiveParameter]
         mixed $data,
         array $path,
         string $expectedValueDescription,
         ?Throwable $previous = null,
     ): self
     {
-        $describedValue = self::describeValue($data);
+        $describedValue = self::describeDataValue($data);
         $reason = "Expected {$expectedValueDescription}, got {$describedValue}";
         return new self($path, $reason, $previous);
     }
@@ -89,13 +126,14 @@ class MappingFailedException extends RuntimeException
      * @param list<string|int> $path
      */
     public static function duplicateValue(
+        #[SensitiveParameter]
         mixed $data,
         array $path,
         string $expectedValueDescription,
         ?Throwable $previous = null,
     ): self
     {
-        $describedValue = self::describeValue($data);
+        $describedValue = self::describeDataValue($data);
         $reason = "Expected {$expectedValueDescription}, got {$describedValue} multiple times";
         return new self($path, $reason, $previous);
     }
@@ -145,6 +183,15 @@ class MappingFailedException extends RuntimeException
     private static function toJsonPointer(array $path): string
     {
         return '/' . implode('/', $path);
+    }
+
+    private static function describeDataValue(mixed $value): string
+    {
+        if (self::$sensitiveScopeDepth > 0 && $value !== null) {
+            return get_debug_type($value) . ' (redacted)';
+        }
+
+        return self::describeValue($value);
     }
 
     private static function describeValue(mixed $value): string

@@ -15,6 +15,7 @@ use PhpParser\Node\DeclareItem;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
+use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
 use PhpParser\Node\Expr\BinaryOp\BooleanOr;
@@ -401,6 +402,11 @@ class PhpCodeBuilder extends BuilderFactory
     public function throwExpr(Expr $expr): Throw_
     {
         return new Throw_($expr);
+    }
+
+    public function arrowFunction(Expr $expr): ArrowFunction
+    {
+        return new ArrowFunction(['expr' => $expr]);
     }
 
     public function assign(

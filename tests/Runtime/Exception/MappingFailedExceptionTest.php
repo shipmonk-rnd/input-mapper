@@ -4,10 +4,14 @@ namespace ShipMonk\InputMapperTests\Runtime\Exception;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Exception;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
+use SensitiveParameterValue;
 use ShipMonk\InputMapper\Runtime\Exception\MappingFailedException;
 use ShipMonk\InputMapperTests\InputMapperTestCase;
 use stdClass;
+use function ini_set;
 use function str_repeat;
 use const INF;
 use const NAN;
@@ -165,6 +169,86 @@ class MappingFailedExceptionTest extends InputMapperTestCase
             'Failed to map data at path /foo/bar: Expected int, got null',
             ['foo', 'bar'],
         ];
+    }
+
+    public function testSensitiveScope(): void
+    {
+        $messages = MappingFailedException::sensitiveScope(static fn (): array => [
+            MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+            MappingFailedException::incorrectValue(' ', ['password'], 'non-empty string')->getMessage(),
+            MappingFailedException::duplicateValue('hunter2', ['codes', 1], 'unique items')->getMessage(),
+            MappingFailedException::incorrectType(null, ['password'], 'string')->getMessage(),
+            MappingFailedException::missingKey(['credentials'], 'password')->getMessage(),
+            MappingFailedException::extraKeys(['credentials'], ['pasword'])->getMessage(),
+        ]);
+
+        self::assertSame([
+            'Failed to map data at path /password: Expected string, got int (redacted)',
+            'Failed to map data at path /password: Expected non-empty string, got string (redacted)',
+            'Failed to map data at path /codes/1: Expected unique items, got string (redacted) multiple times',
+            'Failed to map data at path /password: Expected string, got null',
+            'Failed to map data at path /credentials: Missing required key "password"',
+            'Failed to map data at path /credentials: Unrecognized key "pasword"',
+        ], $messages);
+
+        self::assertSame(
+            'Failed to map data at path /password: Expected string, got 123',
+            MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+        );
+    }
+
+    public function testNestedSensitiveScope(): void
+    {
+        $message = MappingFailedException::sensitiveScope(static function (): string {
+            MappingFailedException::sensitiveScope(static fn () => null);
+            return MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage();
+        });
+
+        self::assertSame('Failed to map data at path /password: Expected string, got int (redacted)', $message, 'The outer scope must stay active after the nested scope ends');
+    }
+
+    public function testSensitiveScopeEndsWhenCallbackThrows(): void
+    {
+        self::assertException(
+            MappingFailedException::class,
+            'Failed to map data at path /password: Expected string, got int (redacted)',
+            static fn () => MappingFailedException::sensitiveScope(static function (): never {
+                throw MappingFailedException::incorrectType(123, ['password'], 'string');
+            }),
+        );
+
+        self::assertSame(
+            'Failed to map data at path /password: Expected string, got 123',
+            MappingFailedException::incorrectType(123, ['password'], 'string')->getMessage(),
+        );
+    }
+
+    public function testSensitiveScopeDropsPreviousException(): void
+    {
+        $previous = new Exception('Failed to parse time string (hunter2)');
+        $notSensitive = MappingFailedException::incorrectValue(' ', ['date'], 'date', $previous);
+        $sensitive = MappingFailedException::sensitiveScope(static fn () => MappingFailedException::incorrectValue(' ', ['date'], 'date', $previous));
+
+        self::assertSame($previous, $notSensitive->getPrevious());
+        self::assertStringContainsString('hunter2', (string) $notSensitive);
+
+        self::assertNull($sensitive->getPrevious());
+        self::assertStringNotContainsString('hunter2', (string) $sensitive);
+    }
+
+    #[RequiresPhp('>= 8.2')]
+    public function testValueIsHiddenInStackTrace(): void
+    {
+        $previousIgnoreArgs = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            $exception = MappingFailedException::incorrectType('hunter2', ['password'], 'int');
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previousIgnoreArgs);
+        }
+
+        self::assertSame('incorrectType', $exception->getTrace()[0]['function']);
+        self::assertInstanceOf(SensitiveParameterValue::class, $exception->getTrace()[0]['args'][0] ?? null);
     }
 
 }

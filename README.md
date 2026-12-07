@@ -20,12 +20,12 @@ Input Mapper comes with built-in mappers for the following types:
 * `positive-int`, `negative-int`, `int<TMin, TMax>`, `non-empty-string`, `non-empty-list`
 * `array<V>`, `array<K, V>`, `list<V>`, `non-empty-list<V>`
 * `array{K1: V1, ...}`
-* `?T`, `Optional<T>`
+* `?T`, `Optional<T>`, `SensitiveParameterValue<T>`
 * `DateTimeInterface`, `DateTimeImmutable`
 * `BackedEnum`
 * and most importantly classes with public constructor
 
-All built-in mappers support both input (array → object) and output (object → array) directions.
+All built-in mappers support both input (array → object) and output (object → array) directions, except `SensitiveParameterValue<T>`, which supports only input (see [Sensitive values](#sensitive-values)).
 
 The `int<TMin, TMax>` boundaries may be integer literals (`int<1, 10>`), the `min`/`max` keywords, or integer class constants (`int<1, Foo::MAX>`). Global constants (e.g. `int<0, PHP_INT_MAX>`) are not supported.
 
@@ -168,6 +168,49 @@ class Person
     ) {}
 }
 ```
+
+### Sensitive values
+
+Mapping errors normally contain the incorrect value, for example
+`Failed to map data at path /password: Expected non-empty string, got " "`.
+These messages often go to logs and to API error responses. To keep passwords, tokens and other secrets out of them, use one of these two options (both require PHP 8.2 or newer):
+
+* `SensitiveParameterValue<T>` maps the value as `T` and wraps it in the native [`SensitiveParameterValue`](https://www.php.net/manual/en/class.sensitiveparametervalue.php). The value is then also hidden from `var_dump()`, `print_r()`, `var_export()` and `json_encode()`, until you read it with `getValue()`. Prefer this option.
+* The native `#[SensitiveParameter]` attribute removes the value from mapping errors only. The property keeps its plain type, so a dump or a log of the object still shows the value.
+
+```php
+use SensitiveParameter;
+use SensitiveParameterValue;
+use ShipMonk\InputMapper\Runtime\Optional;
+
+class LoginInput
+{
+    /**
+     * @param SensitiveParameterValue<non-empty-string> $password
+     * @param Optional<SensitiveParameterValue<string>> $otp
+     */
+    public function __construct(
+        public readonly string $login,
+        public readonly SensitiveParameterValue $password,
+        public readonly Optional $otp,
+
+        #[SensitiveParameter]
+        public readonly string $recoveryCode,
+    ) {}
+}
+```
+
+Mapping errors in these parameters (also errors of validators and of nested objects) then show only the type of the value:
+`Failed to map data at path /password: Expected non-empty string, got string (redacted)`.
+The path, the keys and the expected type stay in the message.
+
+Notes:
+
+* The `SensitiveParameterValue` object cannot be serialized (`serialize()` throws an exception).
+* Output mapping of `SensitiveParameterValue<T>` is not supported, because it would expose the value.
+* Put `Optional` outside: use `Optional<SensitiveParameterValue<T>>`, not `SensitiveParameterValue<Optional<T>>`.
+* `SensitiveParameterValue` without `<T>` is refused, because a forgotten `@param` would accept any input. Use `SensitiveParameterValue<mixed>` to accept any value.
+* Stack traces still contain the input data in the arguments of the mapper calls. To remove them, set `zend.exception_ignore_args = On` (the default in `php.ini-production`).
 
 ### Renaming keys
 

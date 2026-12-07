@@ -27,6 +27,8 @@ use ReflectionEnum;
 use ReflectionMethod;
 use ReflectionParameter;
 use ReflectionProperty;
+use SensitiveParameter;
+use SensitiveParameterValue;
 use ShipMonk\InputMapper\Compiler\Attribute\AllowExtraKeys;
 use ShipMonk\InputMapper\Compiler\Attribute\ArrayShapeItemMapping;
 use ShipMonk\InputMapper\Compiler\Attribute\Discriminator;
@@ -46,6 +48,8 @@ use ShipMonk\InputMapper\Compiler\Attribute\MapMixed;
 use ShipMonk\InputMapper\Compiler\Attribute\MapNullable;
 use ShipMonk\InputMapper\Compiler\Attribute\MapObject;
 use ShipMonk\InputMapper\Compiler\Attribute\MapOptional;
+use ShipMonk\InputMapper\Compiler\Attribute\MapSensitive;
+use ShipMonk\InputMapper\Compiler\Attribute\MapSensitiveParameterValue;
 use ShipMonk\InputMapper\Compiler\Attribute\MapString;
 use ShipMonk\InputMapper\Compiler\Attribute\MapValidated;
 use ShipMonk\InputMapper\Compiler\Attribute\Optional as OptionalAttribute;
@@ -95,6 +99,7 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
     {
         $this->setMapperCompilerFactory(BackedEnum::class, $this->createEnumMapperCompilerProvider(...));
         $this->setMapperCompilerFactory(DateTimeInterface::class, $this->createDateTimeMapperCompilerProvider(...));
+        $this->setMapperCompilerFactory(SensitiveParameterValue::class, $this->createSensitiveParameterValueMapperCompilerProvider(...));
     }
 
     /**
@@ -192,6 +197,10 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
                     },
                     Optional::class => match (count($type->genericTypes)) {
                         1 => new MapOptional($this->createInner($type->genericTypes[0], $options)),
+                        default => throw CannotCreateMapperCompilerException::fromType($type),
+                    },
+                    SensitiveParameterValue::class => match (count($type->genericTypes)) {
+                        1 => new MapSensitiveParameterValue($this->createInner($type->genericTypes[0], $options)),
                         default => throw CannotCreateMapperCompilerException::fromType($type),
                     },
                     default => $this->createFromGenericType($type, $options),
@@ -550,6 +559,10 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
             $provider = $this->addValidatorProvider($provider, $validator);
         }
 
+        if (count($parameterReflection->getAttributes(SensitiveParameter::class)) > 0) {
+            $provider = $this->addSensitiveProvider($provider);
+        }
+
         foreach ($parameterReflection->getAttributes(OptionalAttribute::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
             $provider = new MapDefaultValue($provider, $attribute->newInstance()->default);
         }
@@ -616,6 +629,18 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
             );
         }
 
+        if ($provider instanceof MapSensitive) {
+            return new MapSensitive(
+                $this->addValidatorProvider($provider->mapperCompilerProvider, $validatorCompiler),
+            );
+        }
+
+        if ($provider instanceof MapSensitiveParameterValue) {
+            return new MapSensitiveParameterValue(
+                $this->addValidatorProvider($provider->mapperCompilerProvider, $validatorCompiler),
+            );
+        }
+
         $mapperOutputType = $provider->getInputMapperCompiler()->getOutputType();
         $validatorInputType = $validatorCompiler->getInputType();
 
@@ -624,6 +649,50 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
         }
 
         throw CannotCreateMapperCompilerException::withIncompatibleValidator($validatorCompiler, $provider->getInputMapperCompiler());
+    }
+
+    /**
+     * Makes mapping errors of the provider describe only the type of the value, never the value itself.
+     * The wrapper goes inside Optional and default value wrappers, so that the parameter stays optional.
+     */
+    protected function addSensitiveProvider(MapperCompilerProvider $provider): MapperCompilerProvider
+    {
+        if ($provider instanceof MapSensitive || $provider instanceof MapSensitiveParameterValue) {
+            return $provider;
+        }
+
+        if ($provider instanceof MapDefaultValue) {
+            return new MapDefaultValue($this->addSensitiveProvider($provider->mapperCompilerProvider), $provider->defaultValue);
+        }
+
+        if ($provider instanceof MapOptional) {
+            return new MapOptional($this->addSensitiveProvider($provider->mapperCompilerProvider));
+        }
+
+        if ($provider instanceof MapNullable) {
+            return new MapNullable($this->addSensitiveProvider($provider->innerMapperCompilerProvider));
+        }
+
+        return new MapSensitive($provider);
+    }
+
+    /**
+     * Used for SensitiveParameterValue without the type of the value. SensitiveParameterValue<T> does not use it.
+     * The default refuses it: a forgotten @param would accept any input (e.g. null or an array instead of a password).
+     * Call setMapperCompilerFactory(SensitiveParameterValue::class, ...) to map it differently.
+     *
+     * @param class-string<SensitiveParameterValue> $className
+     * @param array<string, mixed> $options
+     */
+    protected function createSensitiveParameterValueMapperCompilerProvider(
+        string $className,
+        array $options,
+    ): MapperCompilerProvider
+    {
+        throw CannotCreateMapperCompilerException::fromType(
+            new IdentifierTypeNode($className),
+            'the type of the value is missing, use SensitiveParameterValue<T> (e.g. SensitiveParameterValue<string>, or SensitiveParameterValue<mixed> to accept any value)',
+        );
     }
 
     /**

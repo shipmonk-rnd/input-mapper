@@ -14,7 +14,11 @@ use PHPStan\PhpDocParser\Parser\TokenIterator;
 use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
+use SensitiveParameterValue;
 use ShipMonk\InputMapper\Compiler\Attribute\MapInt;
+use ShipMonk\InputMapper\Compiler\Attribute\MapSensitiveParameterValue;
+use ShipMonk\InputMapper\Compiler\Attribute\MapString;
 use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ArrayInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ArrayShapeInputMapperCompiler;
@@ -31,6 +35,8 @@ use ShipMonk\InputMapper\Compiler\Mapper\Input\MixedInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\NullableInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ObjectInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\OptionalInputMapperCompiler;
+use ShipMonk\InputMapper\Compiler\Mapper\Input\SensitiveInputMapperCompiler;
+use ShipMonk\InputMapper\Compiler\Mapper\Input\SensitiveParameterValueInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\StringInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ValidatedInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\MapperCompiler;
@@ -84,9 +90,14 @@ use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithDate;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithIncompatibleDefaultValue;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithIncompatibleMapperCompiler;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithIncompatibleValidator;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithMapSensitiveOfOptional;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithMapSensitiveParameterValueOfOptional;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithoutConstructor;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithPrivateConstructor;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithRenamedSourceKey;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSensitiveParameter;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSensitiveParameterValue;
+use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSensitiveParameterValueOfOptional;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithSourceKeyCollidingWithPlainProperty;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\InputWithTransformerCollidingKeys;
 use ShipMonk\InputMapperTests\Compiler\MapperFactory\Data\IntRangeLimit;
@@ -292,6 +303,35 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
             ),
         ];
 
+        yield 'InputWithSensitiveParameter' => [
+            InputWithSensitiveParameter::class,
+            [],
+            new ObjectInputMapperCompiler(
+                className: InputWithSensitiveParameter::class,
+                constructorArgsMapperCompilers: [
+                    'login' => new StringInputMapperCompiler(),
+                    'password' => new SensitiveInputMapperCompiler(
+                        new ValidatedInputMapperCompiler(new StringInputMapperCompiler(), [new AssertStringNonEmpty()]),
+                    ),
+                    'otp' => new NullableInputMapperCompiler(new SensitiveInputMapperCompiler(new StringInputMapperCompiler())),
+                    'apiKey' => new DefaultValueInputMapperCompiler(new SensitiveInputMapperCompiler(new StringInputMapperCompiler()), ''),
+                    'refreshToken' => new OptionalInputMapperCompiler(new SensitiveInputMapperCompiler(new StringInputMapperCompiler())),
+                ],
+            ),
+        ];
+
+        yield 'SensitiveParameterValue<int>' => [
+            'SensitiveParameterValue<int>',
+            [],
+            new SensitiveParameterValueInputMapperCompiler(new IntInputMapperCompiler()),
+        ];
+
+        yield 'SensitiveParameterValue<mixed>' => [
+            'SensitiveParameterValue<mixed>',
+            [],
+            new SensitiveParameterValueInputMapperCompiler(new MixedInputMapperCompiler()),
+        ];
+
         yield 'array' => [
             'array',
             [],
@@ -485,6 +525,32 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
                 sealed: false,
             ),
         ];
+    }
+
+    /**
+     * The parameter types refer to the SensitiveParameterValue class, which exists since PHP 8.2
+     */
+    #[RequiresPhp('>= 8.2')]
+    public function testCreateInputWithSensitiveParameterValue(): void
+    {
+        $factory = self::createFactory();
+        $mapperCompiler = $factory->create(self::parseType(InputWithSensitiveParameterValue::class))->getInputMapperCompiler();
+
+        $expectedMapperCompiler = new ObjectInputMapperCompiler(
+            className: InputWithSensitiveParameterValue::class,
+            constructorArgsMapperCompilers: [
+                'password' => new SensitiveParameterValueInputMapperCompiler(
+                    new ValidatedInputMapperCompiler(new StringInputMapperCompiler(), [new AssertStringNonEmpty()]),
+                ),
+                'token' => new SensitiveParameterValueInputMapperCompiler(
+                    new ValidatedInputMapperCompiler(new StringInputMapperCompiler(), [new AssertStringLength(max: 64)]),
+                ),
+                'otp' => new NullableInputMapperCompiler(new SensitiveParameterValueInputMapperCompiler(new StringInputMapperCompiler())),
+                'refreshToken' => new OptionalInputMapperCompiler(new SensitiveParameterValueInputMapperCompiler(new StringInputMapperCompiler())),
+            ],
+        );
+
+        self::assertEquals($expectedMapperCompiler, $mapperCompiler);
     }
 
     /**
@@ -744,6 +810,30 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
             'Cannot create mapper for type ShipMonk\\InputMapperTests\\Compiler\\MapperFactory\\Data\\EnumFilterInput<int>, because type int is not a subtype of BackedEnum',
         ];
 
+        yield 'InputWithSensitiveParameterValueOfOptional' => [
+            InputWithSensitiveParameterValueOfOptional::class,
+            [],
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveParameterValueInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+        ];
+
+        yield 'InputWithMapSensitiveOfOptional' => [
+            InputWithMapSensitiveOfOptional::class,
+            [],
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+        ];
+
+        yield 'InputWithMapSensitiveParameterValueOfOptional' => [
+            InputWithMapSensitiveParameterValueOfOptional::class,
+            [],
+            'Cannot use mapper ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\OptionalInputMapperCompiler inside ShipMonk\\InputMapper\\Compiler\\Mapper\\Input\\SensitiveParameterValueInputMapperCompiler, because it would make an optional key required, wrap the sensitive mapper in the optional one instead (e.g. Optional<SensitiveParameterValue<T>>)',
+        ];
+
+        yield 'SensitiveParameterValue<string, int>' => [
+            'SensitiveParameterValue<string, int>',
+            [],
+            'Cannot create mapper for type SensitiveParameterValue<string, int>',
+        ];
+
         yield 'InputWithIncompatibleDefaultValue' => [
             InputWithIncompatibleDefaultValue::class,
             [],
@@ -773,6 +863,54 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
             [],
             "Cannot create mapper for type ShipMonk\\InputMapperTests\\Compiler\\MapperFactory\\Data\\InputWithConflictingPropertySourceKeys, because multiple properties map to source key 'value'",
         ];
+    }
+
+    /**
+     * Before PHP 8.2, the SensitiveParameterValue class does not exist, so the error is different
+     */
+    #[RequiresPhp('>= 8.2')]
+    public function testCreateErrorForSensitiveParameterValueWithoutType(): void
+    {
+        $factory = self::createFactory();
+
+        self::assertException(
+            CannotCreateMapperCompilerException::class,
+            'Cannot create mapper for type SensitiveParameterValue, because the type of the value is missing, use SensitiveParameterValue<T> (e.g. SensitiveParameterValue<string>, or SensitiveParameterValue<mixed> to accept any value)',
+            static fn () => $factory->create(new IdentifierTypeNode(SensitiveParameterValue::class)),
+        );
+
+        self::assertEquals(
+            new DelegateInputMapperCompiler(SensitiveParameterValue::class),
+            $factory->create(new IdentifierTypeNode(SensitiveParameterValue::class), [DefaultMapperCompilerFactory::DELEGATE_OBJECT_MAPPING => true])->getInputMapperCompiler(),
+            'A parameter typed SensitiveParameterValue goes to MapperProvider, which uses the input factories registered for it',
+        );
+    }
+
+    #[RequiresPhp('>= 8.2')]
+    public function testCreateWithCustomSensitiveParameterValueFactory(): void
+    {
+        $factory = self::createFactory();
+
+        $customProvider = new MapSensitiveParameterValue(new MapString());
+
+        $factory->setMapperCompilerFactory(SensitiveParameterValue::class, static function (string $className) use ($customProvider): MapperCompilerProvider {
+            self::assertSame(SensitiveParameterValue::class, $className);
+            return $customProvider;
+        });
+
+        self::assertSame($customProvider, $factory->create(new IdentifierTypeNode(SensitiveParameterValue::class)));
+    }
+
+    public function testCreateOutputErrorForSensitiveParameterValue(): void
+    {
+        $factory = self::createFactory();
+        $provider = $factory->create(self::parseType('SensitiveParameterValue<string>'));
+
+        self::assertException(
+            CannotCreateMapperCompilerException::class,
+            'Cannot create mapper for type SensitiveParameterValue, because output mapping would expose the sensitive value',
+            static fn () => $provider->getOutputMapperCompiler(),
+        );
     }
 
     public function testCreateErrorWithPropertyNameTransformerCollision(): void
