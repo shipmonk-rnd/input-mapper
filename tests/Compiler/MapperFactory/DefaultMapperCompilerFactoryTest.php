@@ -15,7 +15,10 @@ use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use SensitiveParameterValue;
 use ShipMonk\InputMapper\Compiler\Attribute\MapInt;
+use ShipMonk\InputMapper\Compiler\Attribute\MapSensitiveParameterValue;
+use ShipMonk\InputMapper\Compiler\Attribute\MapString;
 use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ArrayInputMapperCompiler;
 use ShipMonk\InputMapper\Compiler\Mapper\Input\ArrayShapeInputMapperCompiler;
@@ -323,8 +326,8 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
             new SensitiveParameterValueInputMapperCompiler(new IntInputMapperCompiler()),
         ];
 
-        yield 'SensitiveParameterValue' => [
-            'SensitiveParameterValue',
+        yield 'SensitiveParameterValue<mixed>' => [
+            'SensitiveParameterValue<mixed>',
             [],
             new SensitiveParameterValueInputMapperCompiler(new MixedInputMapperCompiler()),
         ];
@@ -544,7 +547,6 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
                 ),
                 'otp' => new NullableInputMapperCompiler(new SensitiveParameterValueInputMapperCompiler(new StringInputMapperCompiler())),
                 'refreshToken' => new OptionalInputMapperCompiler(new SensitiveParameterValueInputMapperCompiler(new StringInputMapperCompiler())),
-                'anything' => new SensitiveParameterValueInputMapperCompiler(new MixedInputMapperCompiler()),
             ],
         );
 
@@ -861,6 +863,42 @@ class DefaultMapperCompilerFactoryTest extends InputMapperTestCase
             [],
             "Cannot create mapper for type ShipMonk\\InputMapperTests\\Compiler\\MapperFactory\\Data\\InputWithConflictingPropertySourceKeys, because multiple properties map to source key 'value'",
         ];
+    }
+
+    /**
+     * Before PHP 8.2, the SensitiveParameterValue class does not exist, so the error is different
+     */
+    #[RequiresPhp('>= 8.2')]
+    public function testCreateErrorForSensitiveParameterValueWithoutType(): void
+    {
+        $factory = self::createFactory();
+
+        self::assertException(
+            CannotCreateMapperCompilerException::class,
+            'Cannot create mapper for type SensitiveParameterValue, because the type of the value is missing, use SensitiveParameterValue<T> (e.g. SensitiveParameterValue<string>, or SensitiveParameterValue<mixed> to accept any value)',
+            static fn () => $factory->create(new IdentifierTypeNode(SensitiveParameterValue::class)),
+        );
+
+        self::assertEquals(
+            new DelegateInputMapperCompiler(SensitiveParameterValue::class),
+            $factory->create(new IdentifierTypeNode(SensitiveParameterValue::class), [DefaultMapperCompilerFactory::DELEGATE_OBJECT_MAPPING => true])->getInputMapperCompiler(),
+            'A parameter typed SensitiveParameterValue goes to MapperProvider, which uses the input factories registered for it',
+        );
+    }
+
+    #[RequiresPhp('>= 8.2')]
+    public function testCreateWithCustomSensitiveParameterValueFactory(): void
+    {
+        $factory = self::createFactory();
+
+        $customProvider = new MapSensitiveParameterValue(new MapString());
+
+        $factory->setMapperCompilerFactory(SensitiveParameterValue::class, static function (string $className) use ($customProvider): MapperCompilerProvider {
+            self::assertSame(SensitiveParameterValue::class, $className);
+            return $customProvider;
+        });
+
+        self::assertSame($customProvider, $factory->create(new IdentifierTypeNode(SensitiveParameterValue::class)));
     }
 
     public function testCreateOutputErrorForSensitiveParameterValue(): void

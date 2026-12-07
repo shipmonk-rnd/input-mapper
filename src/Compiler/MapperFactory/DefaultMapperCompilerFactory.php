@@ -99,6 +99,7 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
     {
         $this->setMapperCompilerFactory(BackedEnum::class, $this->createEnumMapperCompilerProvider(...));
         $this->setMapperCompilerFactory(DateTimeInterface::class, $this->createDateTimeMapperCompilerProvider(...));
+        $this->setMapperCompilerFactory(SensitiveParameterValue::class, $this->createSensitiveParameterValueMapperCompilerProvider(...));
     }
 
     /**
@@ -124,10 +125,6 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
     ): MapperCompilerProvider
     {
         if ($type instanceof IdentifierTypeNode) {
-            if ($type->name === SensitiveParameterValue::class) {
-                return $this->create(new GenericTypeNode($type, [new IdentifierTypeNode('mixed')]), $options);
-            }
-
             if (!PhpDocTypeUtils::isKeyword($type)) {
                 if (isset($options[self::DELEGATE_OBJECT_MAPPING]) && $options[self::DELEGATE_OBJECT_MAPPING] === true) {
                     if (!class_exists($type->name) && !interface_exists($type->name)) {
@@ -677,6 +674,25 @@ class DefaultMapperCompilerFactory implements MapperCompilerFactory
         }
 
         return new MapSensitive($provider);
+    }
+
+    /**
+     * Used for SensitiveParameterValue without the type of the value. SensitiveParameterValue<T> does not use it.
+     * The default refuses it: a forgotten @param would accept any input (e.g. null or an array instead of a password).
+     * Call setMapperCompilerFactory(SensitiveParameterValue::class, ...) to map it differently.
+     *
+     * @param class-string<SensitiveParameterValue> $className
+     * @param array<string, mixed> $options
+     */
+    protected function createSensitiveParameterValueMapperCompilerProvider(
+        string $className,
+        array $options,
+    ): MapperCompilerProvider
+    {
+        throw CannotCreateMapperCompilerException::fromType(
+            new IdentifierTypeNode($className),
+            'the type of the value is missing, use SensitiveParameterValue<T> (e.g. SensitiveParameterValue<string>, or SensitiveParameterValue<mixed> to accept any value)',
+        );
     }
 
     /**

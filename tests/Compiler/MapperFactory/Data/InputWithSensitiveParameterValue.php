@@ -23,7 +23,6 @@ class InputWithSensitiveParameterValue
         public readonly SensitiveParameterValue $token,
         public readonly ?SensitiveParameterValue $otp,
         public readonly Optional $refreshToken,
-        public readonly SensitiveParameterValue $anything,
     )
     {
     }

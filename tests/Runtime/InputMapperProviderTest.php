@@ -5,6 +5,8 @@ namespace ShipMonk\InputMapperTests\Runtime;
 use Nette\Utils\FileSystem;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use SensitiveParameterValue;
+use ShipMonk\InputMapper\Compiler\Exception\CannotCreateMapperCompilerException;
 use ShipMonk\InputMapper\Compiler\MapperFactory\DefaultMapperCompilerFactoryProvider;
 use ShipMonk\InputMapper\Compiler\Php\PhpCodeBuilder;
 use ShipMonk\InputMapper\Compiler\Php\PhpCodePrinter;
@@ -21,6 +23,8 @@ use ShipMonk\InputMapperTests\Runtime\Data\InterfaceImplementationInput;
 use ShipMonk\InputMapperTests\Runtime\Data\MkdirTestInput;
 use ShipMonk\InputMapperTests\Runtime\Data\Optional\OptionalNotNullInput;
 use ShipMonk\InputMapperTests\Runtime\Data\Optional\OptionalNullableInput;
+use ShipMonk\InputMapperTests\Runtime\Data\Sensitive\BareSensitiveParameterValueInput;
+use ShipMonk\InputMapperTests\Runtime\Data\Sensitive\CustomSensitiveParameterValueMapper;
 use ShipMonk\InputMapperTests\Runtime\Data\Sensitive\SensitiveLoginInput;
 use ShipMonk\InputMapperTests\Runtime\Data\Sensitive\SensitiveParameterValueLoginInput;
 use function getmypid;
@@ -176,6 +180,32 @@ class InputMapperProviderTest extends InputMapperTestCase
             'Failed to map data at path /otp: Expected string, got int (redacted)',
             static fn () => $mapper->map(['login' => 'john', 'password' => 'hunter2', 'otp' => 123_456]),
         );
+    }
+
+    #[RequiresPhp('>= 8.2')]
+    public function testMapperForSensitiveParameterValueWithoutType(): void
+    {
+        $mapperProvider = $this->createMapperProvider();
+        $mapper = $mapperProvider->getInputMapper(BareSensitiveParameterValueInput::class);
+
+        self::assertException(
+            CannotCreateMapperCompilerException::class,
+            'Cannot create mapper for type SensitiveParameterValue, because the type of the value is missing, %a',
+            static fn () => $mapper->map(['password' => 'hunter2']),
+        );
+    }
+
+    #[RequiresPhp('>= 8.2')]
+    public function testCustomMapperForSensitiveParameterValueWithoutType(): void
+    {
+        $mapperProvider = $this->createMapperProvider();
+        $mapperProvider->registerInputFactory(
+            SensitiveParameterValue::class,
+            static fn (): CustomSensitiveParameterValueMapper => new CustomSensitiveParameterValueMapper(),
+        );
+
+        $mapper = $mapperProvider->getInputMapper(BareSensitiveParameterValueInput::class);
+        self::assertSame(['custom' => 'hunter2'], $mapper->map(['password' => 'hunter2'])->password->getValue());
     }
 
     public function testLoadFromCachedFile(): void

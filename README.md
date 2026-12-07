@@ -209,6 +209,7 @@ Notes:
 * The `SensitiveParameterValue` object cannot be serialized (`serialize()` throws an exception).
 * Output mapping of `SensitiveParameterValue<T>` is not supported, because it would expose the value.
 * Put `Optional` outside: use `Optional<SensitiveParameterValue<T>>`, not `SensitiveParameterValue<Optional<T>>`.
+* `SensitiveParameterValue` without `<T>` is refused, because a forgotten `@param` would accept any input. Use `SensitiveParameterValue<mixed>` to accept any value.
 * Stack traces still contain the input data in the arguments of the mapper calls. To remove them, set `zend.exception_ignore_args = On` (the default in `php.ini-production`).
 
 ### Renaming keys
